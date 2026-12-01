@@ -9,6 +9,7 @@ from urllib.parse import parse_qs
 from wsgiref.simple_server import make_server
 
 import tracker
+from japanese_holidays import public_holidays
 from markdown_render import render_markdown
 
 STATIC = Path(__file__).parent / "static"
@@ -82,6 +83,13 @@ def application(environ, start_response):
         name, content_type = ASSETS[path]
         return response(start_response, "200 OK", (STATIC / name).read_bytes(), content_type)
     try:
+        if path == "/api/holidays" and method == "GET":
+            query = parse_qs(environ.get("QUERY_STRING", ""))
+            year = query.get("year", [""])[0]
+            if not re.fullmatch(r"[0-9]{1,4}", year) or not int(year):
+                raise tracker.Invalid("年を正しく指定してください。")
+            holidays = [day.isoformat() for day in sorted(public_holidays(int(year)))]
+            return json_response(start_response, "200 OK", {"holidays": holidays})
         if path == "/api/markdown" and method == "POST":
             check_write_origin(environ)
             return json_response(start_response, "200 OK", render_task_markdown(read_payload(environ)))

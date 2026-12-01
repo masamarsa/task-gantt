@@ -44,6 +44,7 @@ Each task has a title, a description, and an approach. You can enter target, pla
 - **Start (開始)** records the actual start time. **Finish (終了)** records the actual end time.
 - The timer excludes time between **Hold (保留)** and **Resume (再開)**. You can also finish a task while it is on hold.
 - To record past work, enter the actual times manually. Entering a start time marks a new task as started. Entering both times marks it as finished.
+- The date picker enables weekdays except Japanese public holidays. Select **Allow weekends and holidays (土日祝を選択する)** to choose a day off for the current field.
 - A manually entered actual effort value takes precedence. Automatic tracking counts Monday to Friday from 09:00–12:00 and 13:00–18:00 JST, excluding Japanese public holidays (including substitute and citizens’ holidays) and time spent on hold.
 - Task details compare actual values with target and planned times, planned effort, and AI-estimated effort. Each difference is the actual value minus its baseline.
 - In the **GitHub Copilot Agent** section, you can copy prompts for drafting or updating a ticket. The prompts include the current form values and instructions for calling the Task Gantt API. The agent can fetch the saved task and incorporate unsaved form edits into its draft. It writes changes back to Task Gantt when you ask it to.
@@ -84,6 +85,8 @@ Error responses are JSON objects with an `error` field. Invalid input returns `4
 
 Days, weeks, and months use JST boundaries. Weeks start on Monday. For the selected period, the app shows how many tasks started and finished, along with actual effort.
 
+- Period views include tasks whose actual date range overlaps the selected period. For unfinished tasks, the range extends to the latest recorded work time. Use **All (すべて)** in the task list to see tasks without actual dates.
+- In the Gantt chart, use **Visible bars (表示するバー)** to choose which bar types are shown. In the task list, combine search, status and actual-effort filters with sorting and **Visible columns (表示列)**.
 - A task counts as started or finished based on whether its corresponding actual timestamp falls within the selected period.
 - Effort comparisons include tasks that finished in the selected period and have an estimate for the baseline being compared.
 - The app allocates actual effort across periods when work spans multiple dates. Manual effort is distributed in proportion to the tracked work time in each period. With no tracked work time, the app assigns manual effort to the period containing the actual end time, or the actual start time if the end is unset.

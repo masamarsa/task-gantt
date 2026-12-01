@@ -6,7 +6,7 @@ const elements = Object.fromEntries(
 );
 const state = {
   view: "week", anchor: "", page: "timeline", allTasks: true,
-  data: null, editing: null, editorMode: "view", loading: 0, saving: false,
+  data: null, actualTaskIds: new Set(), editing: null, editorMode: "view", loading: 0, saving: false,
 };
 const pageNames = { timeline: "タイムライン", tasks: "タスク一覧", stats: "期間統計" };
 const dateKinds = { goal: "目標", plan: "予定", actual: "実績" };
@@ -84,6 +84,7 @@ async function load() {
     const data = await api("/api/dashboard?" + query);
     if (iteration !== state.loading) return false;
     state.data = data;
+    state.actualTaskIds = new Set(data.period_task_ids);
     state.anchor = data.period.anchor;
     setError(elements["page-error"], "");
     paint();
@@ -118,6 +119,7 @@ function navigatePeriod(direction) {
   }
   if (date.getUTCFullYear() < 1900 || date.getUTCFullYear() > 9998) return;
   state.anchor = dayKey(date);
+  state.allTasks = false;
   void load();
 }
 
@@ -152,7 +154,7 @@ function renderMetrics(summary) {
     ["期間内に開始", summary.started, "件"],
     ["期間内に終了", summary.finished, "件"],
     ["期間内の実績工数", hours.format(summary.actual_hours), "時間"],
-    ["未終了（全体）", summary.open, "件"],
+    ["期間内の未終了", summary.period_open, "件"],
   ]) {
     const card = node("article", "metric");
     const value = node("div", "metric-value");
@@ -204,10 +206,36 @@ function overlapsPeriod(left, right, start, end) {
   return left < end && (right > start || (left === start && right === start));
 }
 
+const ganttBarFilter = elements["gantt-bar-filter"];
+const ganttBarOptions = [...ganttBarFilter.querySelectorAll("[data-bar-kind]")];
+
+function updateGanttBarVisibility() {
+  const hiddenKinds = ganttBarOptions.filter((input) => !input.checked).map((input) => input.dataset.barKind);
+  elements["timeline-page"].dataset.hiddenBarKinds = hiddenKinds.join(" ");
+}
+
+ganttBarFilter.addEventListener("change", updateGanttBarVisibility);
+updateGanttBarVisibility();
+
+const checkDropdowns = document.querySelectorAll(".check-dropdown");
+document.addEventListener("click", (event) => {
+  for (const dropdown of checkDropdowns) {
+    if (dropdown.open && !dropdown.contains(event.target)) dropdown.open = false;
+  }
+});
+for (const dropdown of checkDropdowns) {
+  dropdown.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !dropdown.open) return;
+    dropdown.open = false;
+    dropdown.querySelector("summary").focus();
+  });
+}
+
 function renderGantt(period, now) {
   const chart = elements.gantt;
   const start = midnightJst(period.start);
   const end = midnightJst(period.end);
+  const tasks = state.data.tasks.filter(taskInActualPeriod);
   const span = end - start;
   const isDay = state.view === "day";
   const columns = isDay ? 12 : span / dayLength;
@@ -240,10 +268,10 @@ function renderGantt(period, now) {
   }
 
   function addBar(track, task, type, left, right, label, running = false) {
-    if (!left && !right) return false;
+    if (!left && !right) return;
     const a = Date.parse(left || right);
     const b = Date.parse(right || left);
-    if (!overlapsPeriod(a, b, start, end)) return false;
+    if (!overlapsPeriod(a, b, start, end)) return;
     const min = ((Math.max(a, start) - start) / span) * 100;
     const max = ((Math.min(b, end) - start) / span) * 100;
     const point = a === b;
@@ -255,7 +283,6 @@ function renderGantt(period, now) {
     bar.title = task.title + " · " + label + " · " + range;
     bar.setAttribute("aria-label", bar.title);
     track.append(bar);
-    return true;
   }
 
   chart.replaceChildren();
@@ -266,23 +293,17 @@ function renderGantt(period, now) {
   const heading = node("div", "gantt-row gantt-head");
   heading.append(node("div", "gantt-title", "タスク"), grid(true));
   inner.append(heading);
-  let visible = 0;
-  for (const task of state.data.tasks) {
+  for (const task of tasks) {
     const track = node("div", "gantt-track");
     track.append(grid(false));
-    const goal = addBar(track, task, "goal", task.goal_start, task.goal_end, "目標");
-    const plan = addBar(track, task, "plan", task.plan_start, task.plan_end, "予定");
-    let actual = addBar(track, task, "actual actual-outline", task.actual_start, task.actual_end, "実績日時");
+    addBar(track, task, "goal", task.goal_start, task.goal_end, "目標");
+    addBar(track, task, "plan", task.plan_start, task.plan_end, "予定");
+    addBar(track, task, "actual actual-outline", task.actual_start, task.actual_end, "実績日時");
     for (const [left, right] of task.work_intervals) {
       const running = (task.status === "started" || task.status === "resumed") && !task.actual_end && right === now;
-      actual = addBar(track, task, "actual", left, right, running ? "作業中" : "作業時間", running) || actual;
+      addBar(track, task, "actual", left, right, running ? "作業中" : "作業時間", running);
     }
-    const git = task.git && addBar(track, task, "git", task.git.first_at, task.git.last_at, "Git参考");
-    const undated = !Object.keys(dateKinds).some((key) => task[key + "_start"] || task[key + "_end"])
-      && !task.git?.first_at;
-    if (!goal && !plan && !actual && !git && !undated) continue;
-    if (undated) track.append(node("span", "gantt-undated", "日時未入力"));
-    visible++;
+    if (task.git) addBar(track, task, "git", task.git.first_at, task.git.last_at, "Git参考");
     const row = node("div", "gantt-row");
     const title = node("div", "gantt-title");
     title.append(taskLink(task), statusSelect(task));
@@ -290,10 +311,10 @@ function renderGantt(period, now) {
     inner.append(row);
   }
   chart.append(inner);
-  if (!visible) {
+  if (!tasks.length) {
     const noTasks = !state.data.tasks.length;
     chart.append(emptyState(noTasks ? "タスクを作成しましょう" : "この期間に表示するタスクはありません",
-      noTasks ? "日時を記録すると、ここに作業の流れが表示されます。" : "表示期間を変更するか、タスク一覧から日時を確認できます。",
+      noTasks ? "実績日時を記録すると、ここに作業の流れが表示されます。" : "表示期間を変更するか、タスク一覧で実績日時を確認してください。",
       noTasks));
   }
 }
@@ -317,37 +338,83 @@ function table(headers, rows) {
   return result;
 }
 
-function taskInPeriod(task, start, end) {
-  const ranges = [
-    [task.goal_start, task.goal_end], [task.plan_start, task.plan_end],
-    [task.actual_start, task.actual_end], [task.git?.first_at, task.git?.last_at],
-    ...task.work_intervals,
-  ];
-  return ranges.some(([left, right]) =>
-    overlapsPeriod(Date.parse(left || right), Date.parse(right || left), start, end));
+function taskInActualPeriod(task) {
+  return state.actualTaskIds.has(task.id);
+}
+
+function listActualHours(task) {
+  return task.actual_hours ?? (task.actual_start ? task.tracked_hours : null);
+}
+
+function listEffortSource(task) {
+  if (task.actual_hours != null) return "manual";
+  return task.actual_start ? "tracked" : "unset";
+}
+
+const listColumns = [
+  ["title", "題名", taskLink, true],
+  ["status", "ステータス", statusSelect, true],
+  ["goal-start", "目標開始", (task) => shortDate(task.goal_start)],
+  ["goal-end", "目標終了", (task) => shortDate(task.goal_end)],
+  ["plan-start", "予定開始", (task) => shortDate(task.plan_start)],
+  ["plan-end", "予定終了", (task) => shortDate(task.plan_end), true],
+  ["actual-start", "実績開始", (task) => shortDate(task.actual_start)],
+  ["actual-end", "実績終了", (task) => shortDate(task.actual_end), true],
+  ["plan-hours", "予定工数", (task) => asHours(task.plan_hours)],
+  ["ai-hours", "AI予想工数", (task) => asHours(task.ai_hours)],
+  ["actual-hours", "実績工数", (task) => asHours(listActualHours(task)), true],
+];
+const listColumnOptions = new Map();
+const listCollator = new Intl.Collator("ja", { numeric: true });
+
+for (const [key, label, , selected] of listColumns) {
+  const option = node("input");
+  option.type = "checkbox";
+  option.value = key;
+  option.checked = Boolean(selected);
+  const optionLabel = node("label");
+  optionLabel.append(option, label);
+  elements["task-column-options"].append(optionLabel);
+  listColumnOptions.set(key, option);
+}
+
+function sortListTasks(tasks) {
+  const key = elements["task-sort"].value;
+  const direction = elements["task-sort-direction"].value === "asc" ? 1 : -1;
+  const statuses = Object.keys(state.data.statuses);
+  const value = key === "actual_hours" ? listActualHours
+    : key === "status" ? (task) => statuses.indexOf(task.status) : (task) => task[key];
+  tasks.sort((first, second) => {
+    const a = value(first);
+    const b = value(second);
+    if (a == null || b == null) return Number(a == null) - Number(b == null) || second.id - first.id;
+    const order = typeof a === "number" ? a - b : listCollator.compare(a, b);
+    return direction * order || second.id - first.id;
+  });
 }
 
 function renderList() {
   const container = elements["task-list"];
-  const { tasks, period } = state.data;
-  const start = midnightJst(period.start);
-  const end = midnightJst(period.end);
+  const { tasks } = state.data;
   const keyword = elements.search.value.trim().toLocaleLowerCase("ja");
   const status = elements["status-filter"].value;
+  const effort = elements["effort-filter"].value;
   const matches = tasks.filter((task) => (!status || task.status === status) &&
-    (state.allTasks || taskInPeriod(task, start, end)) &&
+    (!effort || listEffortSource(task) === effort) &&
+    (state.allTasks || taskInActualPeriod(task)) &&
     (!keyword || [task.title, task.description, task.approach, "#" + task.id, task.git?.ticket || ""]
       .some((field) => field.toLocaleLowerCase("ja").includes(keyword))));
   elements["task-count"].textContent = matches.length + " 件";
   if (!matches.length) {
     const noTasks = !tasks.length;
     container.replaceChildren(emptyState(noTasks ? "タスクがありません" : "一致するタスクがありません",
-      noTasks ? "タスクを作成して進捗を記録できます。" : "期間、検索語、ステータスを変更してください。", noTasks));
+      noTasks ? "タスクを作成して進捗を記録できます。" : "表示期間や絞り込み条件を変更してください。", noTasks));
     return;
   }
-  container.replaceChildren(table(["題名", "ステータス", "予定終了", "実績終了", "実績工数"],
-    matches.map((task) => [taskLink(task), statusSelect(task), shortDate(task.plan_end), shortDate(task.actual_end),
-      task.actual_start || task.actual_hours != null ? asHours(task.actual_hours ?? task.tracked_hours) : "—"])));
+  sortListTasks(matches);
+  const columns = listColumns.filter(([key]) => listColumnOptions.get(key).checked);
+  container.replaceChildren(table(columns.map(([, label]) => label),
+    matches.map((task) => columns.map(([, , render]) => render(task)))));
 }
 
 function renderStatistics(summary) {
@@ -369,6 +436,8 @@ function renderStatistics(summary) {
 
 const datePicker = elements["date-picker"];
 const calendarDays = elements["calendar-days"];
+const pickerAllowClosedDays = elements["picker-allow-closed-days"];
+const pickerHolidays = new Map();
 const calendarDayLabel = new Intl.DateTimeFormat("ja-JP", { dateStyle: "full", timeZone: "UTC" });
 const dateInputs = new Map();
 const dateValue = (value) => value?.slice(0, 19) || "";
@@ -378,13 +447,31 @@ let pickedDay;
 let calendarCursor;
 let pickerMin;
 let pickerMax;
+let visibleHolidayYears;
 
 function clamp(value, min, max) {
   return value < min ? min : value > max ? max : value;
 }
 
-function pickerAllowsDay(day) {
-  return day >= pickerMin.slice(0, 10) && day <= pickerMax.slice(0, 10);
+function closedDay(day, date) {
+  return date.getUTCDay() === 0 || date.getUTCDay() === 6 || pickerHolidays.get(day.slice(0, 4))?.has(day) === true;
+}
+
+function pickerAllowsDay(day, date = calendarDate(day)) {
+  if (day < pickerMin.slice(0, 10) || day > pickerMax.slice(0, 10)) return false;
+  return pickerAllowClosedDays.checked || (pickerHolidays.get(day.slice(0, 4)) instanceof Set && !closedDay(day, date));
+}
+
+async function loadPickerHolidays(year) {
+  if (pickerHolidays.has(year)) return;
+  pickerHolidays.set(year, undefined);
+  try {
+    const { holidays } = await api("/api/holidays?year=" + year);
+    pickerHolidays.set(year, new Set(holidays));
+  } catch {
+    pickerHolidays.set(year, null);
+  }
+  if (datePicker.open && visibleHolidayYears.has(year)) renderDateCalendar();
 }
 
 function setDateField(name, value) {
@@ -394,7 +481,8 @@ function setDateField(name, value) {
   field.control.dataset.empty = String(!value);
 }
 
-function renderDateCalendar(focusDay = false) {
+function renderDateCalendar(focusDay = false, direction = 1) {
+  const active = document.activeElement;
   const month = calendarCursor.slice(0, 7);
   const first = calendarDate(month + "-01");
   const title = first.getUTCFullYear() + "年 " + (first.getUTCMonth() + 1) + "月";
@@ -402,10 +490,10 @@ function renderDateCalendar(focusDay = false) {
   elements["calendar-previous"].setAttribute("aria-disabled", String(month === pickerMin.slice(0, 7)));
   elements["calendar-next"].setAttribute("aria-disabled", String(month === pickerMax.slice(0, 7)));
   const today = localDay();
-  elements["calendar-today"].disabled = !pickerAllowsDay(today);
+  visibleHolidayYears = new Set([month.slice(0, 4), today.slice(0, 4), pickedDay.slice(0, 4)]);
   const firstOffset = (first.getUTCDay() + 6) % 7;
   const rows = [];
-  let focusedControl;
+  const choices = [];
   for (let week = 0; week < 6; week++) {
     const row = node("div", "calendar-row");
     row.setAttribute("role", "row");
@@ -416,22 +504,40 @@ function renderDateCalendar(focusDay = false) {
       const date = new Date(first.getTime() + (week * 7 + weekday - firstOffset) * dayLength);
       if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) continue;
       const key = dayKey(date);
+      visibleHolidayYears.add(key.slice(0, 4));
       const day = node("button", "calendar-day", date.getUTCDate());
       day.type = "button";
       day.dataset.date = key;
-      day.disabled = !pickerAllowsDay(key);
-      day.tabIndex = key === calendarCursor ? 0 : -1;
-      day.setAttribute("aria-label", calendarDayLabel.format(date));
+      day.disabled = !pickerAllowsDay(key, date);
+      day.tabIndex = -1;
+      const closed = closedDay(key, date);
+      day.classList.toggle("closed-day", closed);
+      day.setAttribute("aria-label", calendarDayLabel.format(date) + (closed ? "（休日）" : ""));
       cell.setAttribute("aria-selected", String(key === pickedDay));
       if (key === today) day.setAttribute("aria-current", "date");
       if (key.slice(0, 7) !== month) day.classList.add("outside-month");
-      if (key === calendarCursor) focusedControl = day;
+      if (!day.disabled) choices.push(day);
       cell.append(day);
     }
     rows.push(row);
   }
+  let focusedControl = !focusDay && choices.find((day) => day.dataset.date === active?.dataset.date);
+  if (!focusedControl) {
+    focusedControl = direction < 0
+      ? choices.filter((day) => day.dataset.date <= calendarCursor).at(-1) || choices[0]
+      : choices.find((day) => day.dataset.date >= calendarCursor) || choices.at(-1);
+  }
+  if (focusedControl) focusedControl.tabIndex = 0;
+  const restoreFocus = focusDay || calendarDays.contains(active);
   calendarDays.replaceChildren(...rows);
-  if (focusDay) focusedControl.focus({ preventScroll: true });
+  if (restoreFocus) (focusedControl || calendarDays).focus({ preventScroll: true });
+  for (const year of visibleHolidayYears) void loadPickerHolidays(year);
+  const failed = [...visibleHolidayYears].some((year) => pickerHolidays.get(year) === null);
+  const loading = [...visibleHolidayYears].some((year) => pickerHolidays.get(year) === undefined);
+  setError(elements["picker-holidays-status"], failed ? "祝日を取得できませんでした。" : loading ? "祝日を読み込んでいます。" : "");
+  elements["picker-reload-holidays"].hidden = !failed;
+  elements["calendar-today"].disabled = !pickerAllowsDay(today);
+  elements["picker-apply"].disabled = !pickerAllowsDay(pickedDay);
 }
 
 function offsetCalendarMonth(date, months) {
@@ -454,6 +560,7 @@ function browseCalendar(months) {
 }
 
 function pickDate(date) {
+  if (!pickerAllowsDay(date)) return;
   pickedDay = calendarCursor = date;
   renderDateCalendar(true);
   updatePickerTimeRange();
@@ -467,19 +574,22 @@ calendarDays.addEventListener("keydown", (event) => {
   if (!event.target.dataset.date) return;
   const date = calendarDate(event.target.dataset.date);
   const dayOffsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+  let direction;
   if (event.key in dayOffsets) {
+    direction = Math.sign(dayOffsets[event.key]);
     date.setUTCDate(date.getUTCDate() + dayOffsets[event.key]);
   } else if (event.key === "PageUp" || event.key === "PageDown") {
-    offsetCalendarMonth(date, (event.key === "PageUp" ? -1 : 1) * (event.shiftKey ? 12 : 1));
+    direction = event.key === "PageUp" ? -1 : 1;
+    offsetCalendarMonth(date, direction * (event.shiftKey ? 12 : 1));
   } else {
     return;
   }
   event.preventDefault();
   if (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999) return;
   const next = clamp(dayKey(date), pickerMin.slice(0, 10), pickerMax.slice(0, 10));
-  if (next === calendarCursor) return;
+  if (next === event.target.dataset.date) return;
   calendarCursor = next;
-  renderDateCalendar(true);
+  renderDateCalendar(true, direction);
 });
 
 function createTimeWheel(wheel, count, onChange) {
@@ -575,6 +685,7 @@ function openDatePicker(name) {
   const field = dateInputs.get(name);
   const initial = clamp(field.value.slice(0, 16) || localDay() + "T00:00", pickerMin, pickerMax);
   pickedDay = calendarCursor = initial.slice(0, 10);
+  pickerAllowClosedDays.checked = false;
   elements["picker-title"].textContent = field.label;
   elements["picker-clear"].disabled = !field.value;
   renderDateCalendar();
@@ -583,12 +694,20 @@ function openDatePicker(name) {
   updatePickerTimeRange();
   hourWheel.setValue(Number(initial.slice(11, 13)));
   minuteWheel.setValue(Number(initial.slice(14, 16)));
-  calendarDays.querySelector('[tabindex="0"]').focus({ preventScroll: true });
+  (calendarDays.querySelector('[tabindex="0"]') || calendarDays).focus({ preventScroll: true });
 }
 
 elements["calendar-previous"].addEventListener("click", () => browseCalendar(-1));
 elements["calendar-next"].addEventListener("click", () => browseCalendar(1));
 elements["calendar-today"].addEventListener("click", () => pickDate(localDay()));
+pickerAllowClosedDays.addEventListener("change", () => renderDateCalendar());
+elements["picker-reload-holidays"].addEventListener("click", () => {
+  for (const year of visibleHolidayYears) {
+    if (pickerHolidays.get(year) === null) pickerHolidays.delete(year);
+  }
+  pickerAllowClosedDays.focus();
+  renderDateCalendar();
+});
 elements["picker-close"].addEventListener("click", () => datePicker.close());
 elements["picker-cancel"].addEventListener("click", () => datePicker.close());
 elements["picker-clear"].addEventListener("click", () => {
@@ -596,6 +715,7 @@ elements["picker-clear"].addEventListener("click", () => {
   datePicker.close();
 });
 elements["picker-apply"].addEventListener("click", () => {
+  if (!pickerAllowsDay(pickedDay)) return;
   updatePickerMinuteRange();
   const minute = pickedDay + "T" + twoDigits(hourWheel.value()) + ":" + twoDigits(minuteWheel.value());
   // Keep the precision of an existing timestamp when the selected minute is unchanged.
@@ -1030,7 +1150,7 @@ document.querySelectorAll("[data-page]").forEach((item) => {
 
 document.querySelectorAll("[data-view]").forEach((item) => {
   item.addEventListener("click", () => {
-    if (state.page === "tasks") state.allTasks = false;
+    state.allTasks = false;
     state.view = item.dataset.view;
     updatePeriodControls();
     void load();
@@ -1055,9 +1175,20 @@ editor.addEventListener("cancel", (event) => { if (state.saving) event.preventDe
 editor.addEventListener("close", () => { elements.toast.hidden = true; });
 elements.previous.addEventListener("click", () => navigatePeriod(-1));
 elements.next.addEventListener("click", () => navigatePeriod(1));
-elements.today.addEventListener("click", () => { state.anchor = localDay(); void load(); });
+elements.today.addEventListener("click", () => {
+  state.anchor = localDay();
+  state.allTasks = false;
+  void load();
+});
 elements.search.addEventListener("input", () => { if (state.data) renderList(); });
-elements["status-filter"].addEventListener("change", () => { if (state.data) renderList(); });
+for (const id of ["status-filter", "effort-filter", "task-sort", "task-sort-direction"]) {
+  elements[id].addEventListener("change", () => { if (state.data) renderList(); });
+}
+elements["task-column-options"].addEventListener("change", () => {
+  const selected = [...listColumnOptions.values()].filter((option) => option.checked);
+  for (const option of listColumnOptions.values()) option.disabled = selected.length === 1 && option.checked;
+  if (state.data) renderList();
+});
 
 void load();
 setInterval(() => {

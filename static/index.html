@@ -48,19 +48,66 @@
       <section id="timeline-page" class="panel">
         <div class="panel-header">
           <div><h2>ガントチャート</h2><p>タスクごとの目標、予定、実績を表示</p></div>
-          <div class="legend" aria-label="凡例">
-            <span><i class="goal"></i>目標</span><span><i class="plan"></i>予定</span>
-            <span><i class="actual"></i>実績</span><span><i class="git"></i>Git参考</span>
+          <div class="timeline-tools">
+            <div class="legend" aria-label="凡例">
+              <span data-legend-kind="goal"><i class="goal"></i>目標</span>
+              <span data-legend-kind="plan"><i class="plan"></i>予定</span>
+              <span data-legend-kind="actual"><i class="actual"></i>実績</span>
+              <span data-legend-kind="git"><i class="git"></i>Git参考</span>
+            </div>
+            <details id="gantt-bar-filter" class="check-dropdown">
+              <summary class="button subtle">表示するバー</summary>
+              <div class="check-dropdown-options" role="group" aria-label="バーの種類">
+                <label><input type="checkbox" data-bar-kind="goal" checked>目標</label>
+                <label><input type="checkbox" data-bar-kind="plan" checked>予定</label>
+                <label><input type="checkbox" data-bar-kind="actual" checked>実績</label>
+                <label><input type="checkbox" data-bar-kind="git" checked>Git参考</label>
+              </div>
+            </details>
           </div>
         </div>
         <div id="gantt" class="gantt-scroll" tabindex="0" aria-label="タスクの期間表"></div>
       </section>
       <section id="tasks-page" class="panel" hidden>
         <div class="panel-header">
-          <div><h2>タスク</h2><p id="task-count"></p></div>
-          <div class="list-tools">
+          <div><h2>タスク</h2><p id="task-count" aria-live="polite"></p></div>
+        </div>
+        <div class="list-tools">
+          <div class="list-tool-group" role="group" aria-label="絞り込み">
             <input id="search" type="search" placeholder="タスクを検索" aria-label="タスクを検索">
             <select id="status-filter" aria-label="ステータスで絞り込む"><option value="">全ステータス</option></select>
+            <select id="effort-filter" aria-label="実績工数で絞り込む">
+              <option value="">実績工数：すべて</option>
+              <option value="manual">手入力の実績工数</option>
+              <option value="tracked">自動計測の実績工数</option>
+              <option value="unset">実績工数なし</option>
+            </select>
+          </div>
+          <div class="list-tool-group" role="group" aria-label="並び替えと表示列">
+            <label class="list-sort-label">並び替え
+              <select id="task-sort">
+                <option value="id">作成順</option>
+                <option value="title">題名</option>
+                <option value="status">ステータス</option>
+                <option value="goal_start">目標開始</option>
+                <option value="goal_end">目標終了</option>
+                <option value="plan_start">予定開始</option>
+                <option value="plan_end">予定終了</option>
+                <option value="actual_start">実績開始</option>
+                <option value="actual_end">実績終了</option>
+                <option value="plan_hours">予定工数</option>
+                <option value="ai_hours">AI予想工数</option>
+                <option value="actual_hours">実績工数</option>
+              </select>
+            </label>
+            <select id="task-sort-direction" aria-label="並び替えの順序">
+              <option value="desc">降順</option>
+              <option value="asc">昇順</option>
+            </select>
+            <details id="task-columns" class="check-dropdown">
+              <summary class="button subtle">表示列</summary>
+              <div id="task-column-options" class="check-dropdown-options" role="group" aria-label="表示する列"></div>
+            </details>
           </div>
         </div>
         <div id="task-list" class="table-scroll"></div>
@@ -194,13 +241,18 @@
           <button id="calendar-previous" class="button icon-button" type="button" aria-label="前の月">‹</button>
           <button id="calendar-next" class="button icon-button" type="button" aria-label="翌月">›</button>
         </div>
+        <div class="picker-options">
+          <label><input id="picker-allow-closed-days" type="checkbox">土日祝を選択する</label>
+          <p id="picker-holidays-status" class="helper" role="status" hidden></p>
+          <button id="picker-reload-holidays" class="button subtle" type="button" hidden>祝日を再取得</button>
+        </div>
         <div role="grid" aria-labelledby="calendar-month">
           <div class="calendar-row calendar-weekdays" role="row">
             <span role="columnheader">月</span><span role="columnheader">火</span><span role="columnheader">水</span>
             <span role="columnheader">木</span><span role="columnheader">金</span><span role="columnheader">土</span>
             <span role="columnheader">日</span>
           </div>
-          <div id="calendar-days" role="rowgroup"></div>
+          <div id="calendar-days" role="rowgroup" tabindex="-1"></div>
         </div>
       </section>
       <section class="picker-time" aria-labelledby="picker-time-label">

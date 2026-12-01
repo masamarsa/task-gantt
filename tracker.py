@@ -386,6 +386,16 @@ def read_task(task_id):
     return serialize_task(task, reference, intervals, sum(working_seconds(*interval) for interval in intervals))
 
 
+def task_in_actual_period(task, intervals, start, end):
+    first = task["actual_start"]
+    if first is None or first >= end:
+        return False
+    last = task["actual_end"]
+    if last is None:
+        last = intervals[-1][1] if intervals else first
+    return last >= start
+
+
 def statistics(rows, start, end, now):
     def in_period(stamp):
         return stamp is not None and start <= stamp < end
@@ -465,10 +475,16 @@ def dashboard(view, raw_date):
         intervals = work_intervals(task, events.get(task["id"], ()), now)
         worked = sum(working_seconds(*interval) for interval in intervals)
         rows.append((task, intervals, worked))
-    summary = statistics(rows, at_midnight(start), at_midnight(end), now)
+    start_stamp, end_stamp = at_midnight(start), at_midnight(end)
+    period_rows = [(task, intervals, worked) for task, intervals, worked in rows
+                   if task_in_actual_period(task, intervals, start_stamp, end_stamp)]
+    summary = statistics(period_rows, start_stamp, end_stamp, now)
+    summary["period_open"] = summary["open"]
+    summary["open"] = sum(task["actual_end"] is None for task, _, _ in rows)
     result_tasks = [serialize_task(task, references.get(task["id"]), intervals, worked)
                     for task, intervals, worked in rows]
     return {
-        "tasks": result_tasks, "statuses": STATUSES, "transitions": TRANSITIONS,
+        "tasks": result_tasks, "period_task_ids": [task["id"] for task, _, _ in period_rows],
+        "statuses": STATUSES, "transitions": TRANSITIONS,
         "summary": summary, "period": {"anchor": str(anchor), "start": str(start), "end": str(end)},
     }
