@@ -1086,7 +1086,7 @@ function promptText(mode) {
   ].join("\n");
 }
 
-async function copy(text) {
+async function copy(text, container = editor) {
   if (navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);
@@ -1100,7 +1100,7 @@ async function copy(text) {
   area.readOnly = true;
   area.style.cssText = "position:fixed;left:-1000px;top:0";
   const previous = document.activeElement;
-  editor.append(area);
+  container.append(area);
   try {
     area.select();
     if (!document.execCommand("copy")) throw new Error("クリップボードにコピーできませんでした。");

@@ -55,6 +55,14 @@ CREATE TABLE IF NOT EXISTS git_refs (
     first_at INTEGER, last_at INTEGER,
     first_hash TEXT, last_hash TEXT
 );
+CREATE TABLE IF NOT EXISTS git_commits (
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    occurred_at INTEGER NOT NULL,
+    commit_hash TEXT NOT NULL,
+    message TEXT NOT NULL,
+    PRIMARY KEY (task_id, commit_hash)
+);
+CREATE INDEX IF NOT EXISTS git_commits_period ON git_commits(occurred_at);
 """
 
 
@@ -293,6 +301,11 @@ def update_git_reference(task_id, reference):
             "INSERT OR REPLACE INTO git_refs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (task_id, *(reference.get(column) for column in columns)),
         )
+        connection.execute("DELETE FROM git_commits WHERE task_id = ?", (task_id,))
+        connection.executemany(
+            "INSERT INTO git_commits (task_id, occurred_at, commit_hash, message) VALUES (?, ?, ?, ?)",
+            ((task_id, *commit) for commit in reference.get("commits", ())),
+        )
 
 
 def work_intervals(task, events, now):
@@ -453,28 +466,53 @@ def statistics(rows, start, end, now):
     }
 
 
-def dashboard(view, raw_date):
+def selected_period(view, raw_date):
     try:
         anchor = date.fromisoformat(raw_date) if raw_date else datetime.now(JST).date()
         if not 1900 <= anchor.year <= 9998:
             raise ValueError
     except (ValueError, TypeError):
         raise Invalid("表示する日付を正しく指定してください。") from None
-    start, end = period_bounds(view, anchor)
+    return (anchor, *period_bounds(view, anchor))
+
+
+def read_task_intervals(connection, now):
+    events = {}
+    for row in connection.execute(f"SELECT * FROM events WHERE {WORK_EVENT_FILTER} ORDER BY occurred_at, id"):
+        events.setdefault(row["task_id"], []).append(row)
+    return [(dict(task), work_intervals(task, events.get(task["id"], ()), now))
+            for task in connection.execute("SELECT * FROM tasks ORDER BY id DESC")]
+
+
+def period_commit_history(view, raw_date):
+    _, start, end = selected_period(view, raw_date)
+    lower, upper = at_midnight(start), at_midnight(end)
     with database() as connection:
-        tasks = [dict(row) for row in connection.execute("SELECT * FROM tasks ORDER BY id DESC")]
-        references = {row["task_id"]: dict(row) for row in connection.execute("SELECT * FROM git_refs")}
-        events = {}
-        for row in connection.execute(
-            f"SELECT * FROM events WHERE {WORK_EVENT_FILTER} ORDER BY occurred_at, id"
-        ):
-            events.setdefault(row["task_id"], []).append(row)
+        tasks = {
+            task["id"]: {"id": task["id"], "title": task["title"], "status": STATUSES[task["status"]], "commits": []}
+            for task, intervals in read_task_intervals(connection, now_timestamp())
+            if task_in_actual_period(task, intervals, lower, upper)
+        }
+        if tasks:
+            for row in connection.execute(
+                "SELECT * FROM git_commits WHERE occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at, commit_hash",
+                (lower, upper),
+            ):
+                if row["task_id"] in tasks:
+                    tasks[row["task_id"]]["commits"].append({
+                        "hash": row["commit_hash"], "date": display_date(row["occurred_at"]), "message": row["message"],
+                    })
+    return {"start": str(start), "end": str(end - timedelta(days=1)), "tasks": list(tasks.values())}
+
+
+def dashboard(view, raw_date):
+    anchor, start, end = selected_period(view, raw_date)
     now = now_timestamp()
-    rows = []
-    for task in tasks:
-        intervals = work_intervals(task, events.get(task["id"], ()), now)
-        worked = sum(working_seconds(*interval) for interval in intervals)
-        rows.append((task, intervals, worked))
+    with database() as connection:
+        references = {row["task_id"]: dict(row) for row in connection.execute("SELECT * FROM git_refs")}
+        task_intervals = read_task_intervals(connection, now)
+    rows = [(task, intervals, sum(working_seconds(*interval) for interval in intervals))
+            for task, intervals in task_intervals]
     start_stamp, end_stamp = at_midnight(start), at_midnight(end)
     period_rows = [(task, intervals, worked) for task, intervals, worked in rows
                    if task_in_actual_period(task, intervals, start_stamp, end_stamp)]
@@ -486,5 +524,5 @@ def dashboard(view, raw_date):
     return {
         "tasks": result_tasks, "period_task_ids": [task["id"] for task, _, _ in period_rows],
         "statuses": STATUSES, "transitions": TRANSITIONS,
-        "summary": summary, "period": {"anchor": str(anchor), "start": str(start), "end": str(end)},
+        "summary": summary, "period": {"view": view, "anchor": str(anchor), "start": str(start), "end": str(end)},
     }

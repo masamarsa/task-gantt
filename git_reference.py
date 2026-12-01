@@ -1,4 +1,4 @@
-"""Import commit reference dates from a local Git repository."""
+"""Import commit history and reference dates from a local Git repository."""
 
 import argparse
 import re
@@ -18,14 +18,15 @@ def read_reference(repository, ticket):
     )
     records = iter(result.stdout.split("\0"))
     matches = sorted(
-        (int(datetime.fromisoformat(stamp).timestamp()), commit.strip())
+        (int(datetime.fromisoformat(stamp).timestamp()), commit.strip(), message.strip())
         for commit, stamp, message in zip(records, records, records)
         if key.search(message)
     )
-    reference = {"repository": repository.name or str(repository), "ticket": ticket, "commit_count": len(matches)}
+    reference = {"repository": repository.name or str(repository), "ticket": ticket,
+                 "commit_count": len(matches), "commits": matches}
     if matches:
-        reference["first_at"], reference["first_hash"] = matches[0]
-        reference["last_at"], reference["last_hash"] = matches[-1]
+        reference["first_at"], reference["first_hash"] = matches[0][:2]
+        reference["last_at"], reference["last_hash"] = matches[-1][:2]
     return reference
 
 
