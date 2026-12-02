@@ -26,10 +26,7 @@ h1, h2, h3, p { margin: 0; }
 .shell { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
 .sidebar { background: var(--forest); color: #f0f7ee; padding: 34px 20px 21px; display: flex; flex-direction: column; position: sticky; top: 0; height: 100dvh; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; font-size: 22px; letter-spacing: -.045em; white-space: nowrap; }
-.brand-mark { width: 31px; height: 31px; border-radius: 8px; background: var(--lime); display: grid; align-content: center; gap: 3px; padding-left: 6px; flex: 0 0 auto; }
-.brand-mark i { display: block; height: 3px; width: 11px; background: #254036; border-radius: 2px; }
-.brand-mark i:nth-child(2) { margin-left: 4px; width: 14px; }
-.brand-mark i:nth-child(3) { margin-left: 8px; width: 10px; }
+.brand-mark { width: 31px; height: 31px; flex: 0 0 auto; background: url("/favicon.svg") center / contain no-repeat; }
 .sidebar nav { display: grid; gap: 6px; margin-top: 48px; }
 .sidebar nav button { display: flex; align-items: center; gap: 12px; background: transparent; border: 0; text-align: left; border-radius: 8px; padding: 12px 11px; color: #ccdcd4; font-size: 13px; font-weight: 650; white-space: nowrap; }
 .sidebar nav button:hover { background: #29453b; }

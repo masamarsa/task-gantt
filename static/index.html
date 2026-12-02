@@ -5,7 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <meta name="theme-color" content="#182e29">
+  <meta name="msapplication-config" content="/browserconfig.xml">
+  <meta name="msapplication-TileColor" content="#d9edb1">
+  <meta name="msapplication-TileImage" content="/mstile-150x150.png">
   <title>Task Gantt — タスク進捗管理</title>
+  <link rel="shortcut icon" href="/favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/favicon-32x32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+  <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#254036">
+  <link rel="manifest" href="/site.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/markdown-editor.css">
   <script src="/markdown-editor.js" defer></script>
@@ -15,7 +24,7 @@
 <body>
   <div class="shell">
     <aside class="sidebar" aria-label="ワークスペース">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong>Task Gantt</strong></div>
+      <div class="brand"><span id="brand-mark" class="brand-mark" aria-hidden="true"></span><strong>Task Gantt</strong></div>
       <nav aria-label="メインメニュー">
         <button type="button" data-page="timeline" aria-current="page"><span class="nav-icon icon-timeline" aria-hidden="true"></span>タイムライン</button>
         <button type="button" data-page="tasks"><span class="nav-icon icon-list" aria-hidden="true"></span>タスク一覧</button>

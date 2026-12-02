@@ -16,6 +16,17 @@ from markdown_render import render_markdown
 STATIC = Path(__file__).parent / "static"
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/favicon.ico": ("favicon.ico", "image/x-icon"),
+    "/favicon.svg": ("favicon.svg", "image/svg+xml"),
+    "/favicon-32x32.png": ("favicon-32x32.png", "image/png"),
+    "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png"),
+    "/safari-pinned-tab.svg": ("safari-pinned-tab.svg", "image/svg+xml"),
+    "/site.webmanifest": ("site.webmanifest", "application/manifest+json; charset=utf-8"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/icon-maskable-512.png": ("icon-maskable-512.png", "image/png"),
+    "/browserconfig.xml": ("browserconfig.xml", "application/xml; charset=utf-8"),
+    "/mstile-150x150.png": ("mstile-150x150.png", "image/png"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/markdown-editor.css": ("markdown-editor.css", "text/css; charset=utf-8"),
@@ -27,7 +38,7 @@ MAX_BODY = 262144
 TASK_ROUTE = re.compile(r"/api/tasks(?:/([1-9][0-9]{0,17})(/status)?)?")
 
 
-def response(start_response, status, data, content_type):
+def response(start_response, status, data, content_type, *, head_only=False):
     start_response(status, [
         ("Content-Type", content_type),
         ("Content-Length", str(len(data))),
@@ -36,7 +47,7 @@ def response(start_response, status, data, content_type):
         ("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; "
                                     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
     ])
-    return [data]
+    return [] if head_only else [data]
 
 
 def json_response(start_response, status, payload):
@@ -82,9 +93,9 @@ def render_task_markdown(payload):
 
 def application(environ, start_response):
     path, method = environ["PATH_INFO"], environ["REQUEST_METHOD"]
-    if method == "GET" and path in ASSETS:
+    if method in ("GET", "HEAD") and path in ASSETS:
         name, content_type = ASSETS[path]
-        return response(start_response, "200 OK", (STATIC / name).read_bytes(), content_type)
+        return response(start_response, "200 OK", (STATIC / name).read_bytes(), content_type, head_only=method == "HEAD")
     try:
         if path == "/api/holidays" and method == "GET":
             query = parse_qs(environ.get("QUERY_STRING", ""))
