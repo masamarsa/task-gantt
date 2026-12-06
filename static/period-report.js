@@ -3,9 +3,7 @@
 (() => {
   const dialog = elements["period-report"];
   const actions = elements["report-actions"];
-  const generate = elements["report-generate"];
   const apply = elements["report-apply"];
-  const paste = elements["report-paste"];
   const answer = elements["report-answer"];
   const result = elements["report-result"];
   const errorPanel = elements["report-error"];
@@ -14,17 +12,19 @@
   const pageByteLimit = 900;
   let current;
 
-  function splitReport({ heading, entries }) {
+  function splitReport(text) {
     const pages = [];
-    let page = heading;
-    for (const entry of entries) {
-      const next = page + "\n\n" + entry;
-      if (page !== heading && encoder.encode(next).length > pageByteLimit) {
+    let page = "";
+    let bytes = 0;
+    for (const character of text) {
+      const size = encoder.encode(character).length;
+      if (bytes + size > pageByteLimit) {
         pages.push(page);
-        page = heading + "\n\n" + entry;
-      } else {
-        page = next;
+        page = "";
+        bytes = 0;
       }
+      page += character;
+      bytes += size;
     }
     pages.push(page);
     return pages;
@@ -61,29 +61,27 @@
   async function openReport() {
     const period = state.data?.period;
     if (!period || dialog.open) return;
-    const report = { query: { view: period.view, date: period.anchor } };
+    const report = { query: { date: period.anchor } };
     current = report;
     setError(errorPanel, "");
     actions.hidden = result.hidden = true;
     answer.value = "";
-    elements["report-period"].textContent = elements["range-label"].textContent;
+    elements["report-period"].textContent = "";
     status.textContent = "選択期間のタスクとコミット履歴を読み込んでいます。";
     dialog.showModal();
     try {
       const data = await api("/api/period-report?" + new URLSearchParams(report.query));
       if (current !== report || !dialog.open) return;
       report.prompt = data.prompt;
+      elements["report-period"].textContent = data.start + "〜" + data.end + "（日本時間）";
       if (!data.task_count) {
-        status.textContent = "選択期間に対象のタスクがありません。";
+        status.textContent = "対象週に、タスクIDと指定作者が一致するコミットはありません。";
         return;
       }
       report.counts = `${data.task_count}件のタスク · ${data.commit_count}件のコミット`;
       status.textContent = report.counts;
-      elements["report-missing-history"].hidden = !data.has_missing_history;
-      elements["report-paste-help"].textContent = `${data.model} にプロンプトを渡し、返された JSON を貼り付けます。`;
-      paste.open = !data.configured;
-      generate.hidden = !data.configured;
-      generate.disabled = apply.disabled = false;
+      elements["report-paste-help"].textContent = `${data.model} にプロンプトを渡し、返された週報全文を貼り付けます。`;
+      apply.disabled = false;
       actions.hidden = false;
     } catch (error) {
       if (current !== report || !dialog.open) return;
@@ -92,21 +90,24 @@
     }
   }
 
-  async function makeReport(usePastedAnswer) {
+  async function makeReport() {
     const report = current;
     if (!report || report.busy) return;
+    const text = answer.value;
+    if (!text.trim()) {
+      setError(errorPanel, "AI が作成した週報を貼り付けてください。");
+      return;
+    }
     report.busy = true;
-    const payload = usePastedAnswer ? { ...report.query, answer: answer.value } : report.query;
-    generate.disabled = apply.disabled = true;
+    apply.disabled = true;
     setError(errorPanel, "");
     result.hidden = true;
-    status.textContent = usePastedAnswer ? "回答を確認しています。" : "コミット履歴を AI で要約しています。";
+    status.textContent = "QR コードを作成しています。";
     try {
-      const data = await send("POST", "/api/period-report", payload);
       const { default: qr } = await import("/vendor/qrcodegen.js");
       if (current !== report || !dialog.open) return;
       report.qr = qr;
-      report.pages = splitReport(data);
+      report.pages = splitReport(text);
       report.index = 0;
       showPage(report);
       status.textContent = report.counts;
@@ -118,7 +119,7 @@
       errorPanel.scrollIntoView({ block: "nearest" });
     } finally {
       report.busy = false;
-      if (current === report) generate.disabled = apply.disabled = false;
+      if (current === report) apply.disabled = false;
     }
   }
 
@@ -137,9 +138,8 @@
   dialog.addEventListener("close", () => { if (!dialog.open) current = null; });
   elements["report-copy-prompt"].addEventListener("click", () => copyReportText(current.prompt, "AI プロンプトをコピーしました。"));
   elements["report-copy-text"].addEventListener("click", () =>
-    copyReportText(current.pages[current.index], "表示中の作業概要をコピーしました。"));
-  generate.addEventListener("click", () => makeReport(false));
-  apply.addEventListener("click", () => makeReport(true));
+    copyReportText(current.pages.join(""), "週報全文をコピーしました。"));
+  apply.addEventListener("click", makeReport);
   elements["report-previous"].addEventListener("click", () => { current.index--; showPage(current); });
   elements["report-next"].addEventListener("click", () => { current.index++; showPage(current); });
 })();

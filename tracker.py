@@ -484,27 +484,6 @@ def read_task_intervals(connection, now):
             for task in connection.execute("SELECT * FROM tasks ORDER BY id DESC")]
 
 
-def period_commit_history(view, raw_date):
-    _, start, end = selected_period(view, raw_date)
-    lower, upper = at_midnight(start), at_midnight(end)
-    with database() as connection:
-        tasks = {
-            task["id"]: {"id": task["id"], "title": task["title"], "status": STATUSES[task["status"]], "commits": []}
-            for task, intervals in read_task_intervals(connection, now_timestamp())
-            if task_in_actual_period(task, intervals, lower, upper)
-        }
-        if tasks:
-            for row in connection.execute(
-                "SELECT * FROM git_commits WHERE occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at, commit_hash",
-                (lower, upper),
-            ):
-                if row["task_id"] in tasks:
-                    tasks[row["task_id"]]["commits"].append({
-                        "hash": row["commit_hash"], "date": display_date(row["occurred_at"]), "message": row["message"],
-                    })
-    return {"start": str(start), "end": str(end - timedelta(days=1)), "tasks": list(tasks.values())}
-
-
 def dashboard(view, raw_date):
     anchor, start, end = selected_period(view, raw_date)
     now = now_timestamp()

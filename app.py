@@ -111,14 +111,10 @@ def application(environ, start_response):
             query = parse_qs(environ.get("QUERY_STRING", ""))
             payload = tracker.dashboard(query.get("view", ["week"])[0], query.get("date", [None])[0])
             return json_response(start_response, "200 OK", payload)
-        if path == "/api/period-report":
-            if method == "GET":
-                query = parse_qs(environ.get("QUERY_STRING", ""))
-                payload = period_report.report_for_period(query.get("view", ["week"])[0], query.get("date", [None])[0])
-                return json_response(start_response, "200 OK", payload)
-            if method == "POST":
-                check_write_origin(environ)
-                return json_response(start_response, "200 OK", period_report.summarize_period(read_payload(environ)))
+        if path == "/api/period-report" and method == "GET":
+            query = parse_qs(environ.get("QUERY_STRING", ""))
+            payload = period_report.report_for_week(query.get("date", [None])[0])
+            return json_response(start_response, "200 OK", payload)
         route = TASK_ROUTE.fullmatch(path)
         if route:
             task_id = int(route[1]) if route[1] else None
@@ -146,8 +142,6 @@ def application(environ, start_response):
         return json_response(start_response, "409 Conflict", {"error": str(exc)})
     except tracker.Invalid as exc:
         return json_response(start_response, "400 Bad Request", {"error": str(exc)})
-    except period_report.ProviderError as exc:
-        return json_response(start_response, "502 Bad Gateway", {"error": str(exc)})
     return json_response(start_response, "404 Not Found", {"error": "ページが見つかりません。"})
 
 

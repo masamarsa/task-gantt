@@ -1144,7 +1144,6 @@ document.querySelectorAll("[data-page]").forEach((item) => {
     elements.metrics.hidden = state.page === "tasks";
     updatePeriodControls();
     if (state.data) paint();
-    if (state.page === "stats") void load();
   });
 });
 
@@ -1163,6 +1162,18 @@ elements["all-periods"].addEventListener("click", () => {
   if (state.data) renderList();
 });
 
+elements["measure-effort"].addEventListener("click", async (event) => {
+  const control = event.currentTarget;
+  const label = control.textContent;
+  control.disabled = true;
+  control.textContent = "計測中…";
+  try {
+    if (await load()) toast("実績工数を更新しました。");
+  } finally {
+    control.textContent = label;
+    control.disabled = false;
+  }
+});
 elements["create-task"].addEventListener("click", () => openEditor());
 elements["edit-task"].addEventListener("click", () => openEditor(state.editing, "edit"));
 elements["editor-close"].addEventListener("click", () => { if (!state.saving) editor.close(); });
@@ -1191,6 +1202,3 @@ elements["task-column-options"].addEventListener("change", () => {
 });
 
 void load();
-setInterval(() => {
-  if (!document.hidden && !editor.open && !resumeConfirmation.open && !state.saving) void load();
-}, 60000);

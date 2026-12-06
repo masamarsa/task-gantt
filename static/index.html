@@ -35,7 +35,10 @@
     <main>
       <header class="page-header">
         <div><div class="breadcrumb">ワークスペース <span aria-hidden="true">/</span> <span id="breadcrumb">タイムライン</span></div><h1 id="page-title">タイムライン</h1></div>
-        <button id="create-task" class="button primary" type="button"><span class="plus" aria-hidden="true">+</span> タスクを作成</button>
+        <div class="page-actions">
+          <button id="measure-effort" class="button subtle" type="button">実績工数を計測</button>
+          <button id="create-task" class="button primary" type="button"><span class="plus" aria-hidden="true">+</span> タスクを作成</button>
+        </div>
       </header>
 
       <div id="period-tools" class="period-tools">
@@ -125,7 +128,7 @@
       <section id="stats-page" class="panel" hidden>
         <div class="panel-header">
           <div><h2>実績との差分</h2><p>選択期間内の実績日時と工数から集計</p></div>
-          <button id="open-period-report" type="button" class="button subtle" aria-haspopup="dialog">作業概要の QR コード</button>
+          <button id="open-period-report" type="button" class="button subtle" aria-haspopup="dialog">週報の QR コード</button>
         </div>
         <div id="statistics" class="statistics"></div>
       </section>
@@ -299,34 +302,31 @@
 
   <dialog id="period-report" aria-labelledby="period-report-title">
     <header class="editor-header">
-      <div><p id="report-period" class="breadcrumb"></p><h2 id="period-report-title">作業概要の QR コード</h2></div>
+      <div><p id="report-period" class="breadcrumb"></p><h2 id="period-report-title">週報の QR コード</h2></div>
       <button id="close-period-report" class="button icon-button" type="button" aria-label="閉じる">×</button>
     </header>
     <div class="report-content">
       <p id="report-error" class="error" role="alert" hidden></p>
       <p id="report-status" class="helper" role="status"></p>
       <div id="report-actions" class="report-workflow" hidden>
-        <p id="report-missing-history" class="helper" hidden>コミット履歴がないタスクは、Git の再取り込みで履歴を追加できます。</p>
         <div class="inline-buttons">
           <button id="report-copy-prompt" class="button subtle" type="button">AI プロンプトをコピー</button>
-          <button id="report-generate" class="button primary" type="button">AI で要約する</button>
         </div>
-        <details id="report-paste">
-          <summary>AI の回答を貼り付ける</summary>
+        <div id="report-paste">
           <p class="helper" id="report-paste-help"></p>
-          <textarea id="report-answer" aria-label="AI の回答（JSON）" rows="4" maxlength="100000" spellcheck="false"></textarea>
-          <button id="report-apply" class="button subtle" type="button">回答から QR コードを作成</button>
-        </details>
+          <textarea id="report-answer" aria-label="AI が作成した週報" rows="4" maxlength="100000" spellcheck="false"></textarea>
+          <button id="report-apply" class="button primary" type="button">回答から QR コードを作成</button>
+        </div>
       </div>
       <section id="report-result" aria-label="生成した QR コード" hidden>
-        <canvas id="report-code" role="img" aria-label="作業概要を含む QR コード"></canvas>
+        <canvas id="report-code" role="img" aria-label="週報を含む QR コード"></canvas>
         <div id="report-pages" class="report-pages" hidden>
           <button id="report-previous" class="button icon-button" type="button" aria-label="前の QR コード">‹</button>
           <span id="report-page-label" aria-live="polite"></span>
           <button id="report-next" class="button icon-button" type="button" aria-label="次の QR コード">›</button>
         </div>
         <pre id="report-text"></pre>
-        <button id="report-copy-text" class="button primary" type="button">表示中の作業概要をコピー</button>
+        <button id="report-copy-text" class="button primary" type="button">週報全文をコピー</button>
       </section>
     </div>
   </dialog>

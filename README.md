@@ -85,6 +85,7 @@ Error responses are JSON objects with an `error` field. Invalid input returns `4
 
 Days, weeks, and months use JST boundaries. Weeks start on Monday. For the selected period, the app shows how many tasks started and finished, along with actual effort.
 
+- Select **Measure actual effort (実績工数を計測)** to get the latest actual effort while the page is open.
 - Period views include tasks whose actual date range overlaps the selected period. For unfinished tasks, the range extends to the latest recorded work time. Use **All (すべて)** in the task list to see tasks without actual dates.
 - In the Gantt chart, use **Visible bars (表示するバー)** to choose which bar types are shown. In the task list, combine search, status and actual-effort filters with sorting and **Visible columns (表示列)**.
 - A task counts as started or finished based on whether its corresponding actual timestamp falls within the selected period.
@@ -101,10 +102,16 @@ python3 git_reference.py --task 1 --repo /path/to/repository --ticket PROJ-123
 
 The CLI searches commits reachable from local Git refs for the ticket key in their messages. It saves the earliest and latest matching committer timestamps and the number of matches. The timeline and task details display the imported values as Git reference times. The import preserves actual work times and effort. Running it again for the same task refreshes the reference data. If you use a custom database path, set the same `TASK_GANTT_DB` value for the CLI and the app.
 
-## Work summary QR code
+## Weekly report QR code
 
-In **Period statistics (期間統計)**, select a period and open **Work summary QR code (作業概要の QR コード)**. The report uses commit messages with committer timestamps in that period for tasks worked on during the period. Run the Git import again for tasks imported before this feature to save their commit messages.
+Open **Weekly report QR code (週報の QR コード)** in period statistics. The app uses the Monday–Sunday week (JST) containing the selected date. It extracts an ID from each matching task title and searches local Git commits with that ID in their messages. The app filters by the configured Git author name and uses committer timestamps for the date range.
 
-- **Copy AI prompt (AI プロンプトをコピー)** copies a prompt for `gpt-6.2-sol`. Paste the model’s JSON response into the dialog to make the QR code. Each task summary must be 20–30 characters long.
-- To summarize from the dialog, set the server’s `OPENAI_API_KEY` and use **Summarize with AI (AI で要約する)**. This sends the selected tasks and their commit messages to the configured Responses API. The endpoint defaults to `https://api.openai.com/v1`. Set `OPENAI_BASE_URL` if your `gpt-6.2-sol` deployment uses a different compatible endpoint. With systemd, use the service’s environment file and restart the service.
-- Scan the QR code or copy its text from the dialog. Larger reports are split across QR codes by task.
+Set these server environment variables. With systemd, use the service environment file.
+
+```sh
+TASK_GANTT_REPORT_TASK_ID_REGEX='\bPROJ-[0-9]+\b'
+TASK_GANTT_REPORT_GIT_AUTHOR='Your Git Author Name'
+TASK_GANTT_REPORT_GIT_REPOS='/path/to/repo:/path/to/another-repo'
+```
+
+The full regular expression match is used as the ID. Copy the prompt, give it to `gpt-6.2-sol`, then paste the full weekly report to generate the QR code. Long reports span multiple codes. The dialog also lets you copy the full text.

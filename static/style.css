@@ -42,7 +42,8 @@ h1, h2, h3, p { margin: 0; }
 main { padding: 35px clamp(20px, 4vw, 55px) 56px; width: 100%; max-width: 1680px; }
 .page-header, .panel-header, .period-tools, .period-navigation, .editor-header, .editor-footer, .list-tools { display: flex; align-items: center; gap: 12px; }
 .page-header, .panel-header, .period-tools, .editor-header { justify-content: space-between; }
-.page-header { margin-bottom: 29px; }
+.page-header { flex-wrap: wrap; margin-bottom: 29px; }
+.page-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
 h1 { font-size: clamp(24px, 3.1vw, 37px); font-weight: 760; letter-spacing: -.06em; margin-top: 4px; }
 .breadcrumb { color: var(--muted); font-size: 12px; }
 .breadcrumb > span:first-child { margin-inline: 6px; color: #65756c; }
@@ -441,8 +442,6 @@ fieldset input, fieldset textarea { font-size: 14px; font-weight: 400; }
 #period-report[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .report-content { overflow-y: auto; padding: 16px clamp(13px, 4vw, 23px) 23px; }
 .report-workflow { display: grid; gap: 10px; margin-top: 10px; }
-#report-paste summary { cursor: pointer; font-size: 13px; font-weight: 650; }
-#report-paste[open] summary { margin-bottom: 4px; }
 #report-answer { margin-block: 6px; font-family: ui-monospace, monospace; font-size: 13px; }
 #report-result { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; text-align: center; }
 #report-code { display: block; width: min(100%, 320px); height: auto; margin-inline: auto; image-rendering: pixelated; }
