@@ -2,11 +2,14 @@
 
 import os
 import sqlite3
+import re
+import subprocess
 from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, DecimalException
 from pathlib import Path
 
+from git_reference import reference_for_title
 from japanese_holidays import is_public_holiday, public_holidays
 
 JST = timezone(timedelta(hours=9))
@@ -208,9 +211,12 @@ def write_task(payload, task_id=None):
             fields["status"] = status
             columns = ", ".join(fields)
             placeholders = ", ".join("?" for _ in fields)
-            return connection.execute(
+            task_id = connection.execute(
                 f"INSERT INTO tasks ({columns}) VALUES ({placeholders})", tuple(fields.values())
             ).lastrowid
+            if status == "finished":
+                import_finished_reference(connection, task_id, fields["title"])
+            return task_id
 
         task = find_task(connection, task_id)
         require_revision(task, payload)
@@ -260,6 +266,9 @@ def save_task_changes(connection, task, fields):
         (*fields.values(), task["id"]),
     )
 
+    if status == "finished" and task["status"] != "finished":
+        import_finished_reference(connection, task["id"], fields["title"])
+
 
 def change_status(task_id, payload):
     with database(write=True) as connection:
@@ -292,20 +301,36 @@ def change_status(task_id, payload):
             "INSERT INTO events (task_id, status, occurred_at) VALUES (?, ?, ?)", (task_id, status, now)
         )
 
+        if status == "finished":
+            import_finished_reference(connection, task_id, task["title"])
+
+
+def import_finished_reference(connection, task_id, title):
+    try:
+        reference = reference_for_title(title)
+    except (OSError, subprocess.SubprocessError, re.error, ValueError):
+        raise Invalid("Git 参考日時の取り込みに失敗しました。リポジトリとタスクIDの設定を確認してください。") from None
+    if reference is not None:
+        save_git_reference(connection, task_id, reference)
+
 
 def update_git_reference(task_id, reference):
-    columns = ("repository", "ticket", "commit_count", "first_at", "last_at", "first_hash", "last_hash")
     with database(write=True) as connection:
         find_task(connection, task_id)
-        connection.execute(
-            "INSERT OR REPLACE INTO git_refs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (task_id, *(reference.get(column) for column in columns)),
-        )
-        connection.execute("DELETE FROM git_commits WHERE task_id = ?", (task_id,))
-        connection.executemany(
-            "INSERT INTO git_commits (task_id, occurred_at, commit_hash, message) VALUES (?, ?, ?, ?)",
-            ((task_id, *commit) for commit in reference.get("commits", ())),
-        )
+        save_git_reference(connection, task_id, reference)
+
+
+def save_git_reference(connection, task_id, reference):
+    columns = ("repository", "ticket", "commit_count", "first_at", "last_at", "first_hash", "last_hash")
+    connection.execute(
+        "INSERT OR REPLACE INTO git_refs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (task_id, *(reference.get(column) for column in columns)),
+    )
+    connection.execute("DELETE FROM git_commits WHERE task_id = ?", (task_id,))
+    connection.executemany(
+        "INSERT INTO git_commits (task_id, occurred_at, commit_hash, message) VALUES (?, ?, ?, ?)",
+        ((task_id, *commit) for commit in reference.get("commits", ())),
+    )
 
 
 def work_intervals(task, events, now):

@@ -94,6 +94,8 @@ Days, weeks, and months use JST boundaries. Weeks start on Monday. For the selec
 
 ## Git commit reference times
 
+When a task becomes finished, the server imports Git reference times and commit history using the repository and task ID settings below. The CLI remains available for manual imports. Set the category for the weekly report with `TASK_GANTT_REPORT_TASK_CATEGORY` (default: `Web アプリケーション`).
+
 Run the import CLI where it can access the same SQLite database as the app. The task ID appears in the task details.
 
 ```sh
@@ -112,6 +114,7 @@ Set these server environment variables. With systemd, use the service environmen
 TASK_GANTT_REPORT_TASK_ID_REGEX='\bPROJ-[0-9]+\b'
 TASK_GANTT_REPORT_GIT_AUTHOR='Your Git Author Name'
 TASK_GANTT_REPORT_GIT_REPOS='/path/to/repo:/path/to/another-repo'
+TASK_GANTT_REPORT_TASK_CATEGORY='Internal tools'
 ```
 
 The full regular expression match is used as the ID. Copy the prompt, give it to `gpt-6.2-sol`, then paste the full weekly report to generate the QR code. Long reports span multiple codes. The dialog also lets you copy the full text.

@@ -766,7 +766,7 @@ function showGitReference(task) {
   const reference = elements["git-reference"];
   reference.replaceChildren(node("h3", "", "Gitコミットの参考日時"));
   if (!task.git) {
-    reference.append(node("p", "helper", "未連携。git_reference.py からタスク #" + task.id + " に取り込めます。"));
+    reference.append(node("p", "helper", "未連携。Git が設定されている場合は、タスクの終了時に取り込みます。"));
     return;
   }
   const list = node("dl", "reference-data");

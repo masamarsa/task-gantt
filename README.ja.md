@@ -94,6 +94,8 @@ curl --fail-with-body -sS -X PATCH -H 'Content-Type: application/json' \
 
 ## Gitコミットの参考日時
 
+タスクが「終了」になると、下記のリポジトリとタスクID設定を使って Git 参考日時とコミット履歴を自動で保存します。CLI でも手動で取り込めます。週報のカテゴリーは `TASK_GANTT_REPORT_TASK_CATEGORY` で指定します（既定値は `Web アプリケーション`）。
+
 アプリとは別のCLIを、同じSQLiteファイルにアクセスできる環境で実行します。タスクIDは詳細画面に表示されます。
 
 ```sh
@@ -112,6 +114,7 @@ python3 git_reference.py --task 1 --repo /path/to/repository --ticket PROJ-123
 TASK_GANTT_REPORT_TASK_ID_REGEX='\bPROJ-[0-9]+\b'
 TASK_GANTT_REPORT_GIT_AUTHOR='Your Git Author Name'
 TASK_GANTT_REPORT_GIT_REPOS='/path/to/repo:/path/to/another-repo'
+TASK_GANTT_REPORT_TASK_CATEGORY='社内ツール'
 ```
 
 正規表現の一致全体を ID として使います。**AI プロンプトをコピー** でプロンプトをコピーし、`gpt-6.2-sol` に渡してください。返された週報全文を貼り付けると QR コードを表示します。長文は複数の QR コードに分かれ、ダイアログから全文をコピーできます。
